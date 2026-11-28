@@ -9,6 +9,7 @@ import pytest
 
 from dxp import cli
 from dxp.files import read_csv, read_jsonl, write_csv, write_jsonl, write_parquet
+from dxp.local_model import LocalAnswer
 from dxp.period import Period
 from dxp.schema import Ato
 
@@ -275,6 +276,149 @@ def test_concordancia_compara_so_os_trechos_com_resposta_gravada(data_dir, queue
     report = json.loads(path.read_text(encoding="utf-8"))
     assert report["trechos"] == 1
     assert set(report["campos"]) == set(Ato.model_fields)
+
+
+QWEN_ATO = Ato(
+    tipo="contrato",
+    contratada_nome="ITALIA EMPREENDIMENTOS LTDA",
+    valor=95400.0,
+    data_assinatura=date(2025, 9, 11),
+)
+
+
+@pytest.fixture
+def fake_qwen(monkeypatch):
+    batches = []
+
+    class FakeLocalExtractor:
+        def __init__(self, tokenizer, model) -> None:
+            assert (tokenizer, model) == ("tokenizer", "modelo")
+
+        def extract_batch(self, texts):
+            batches.append(list(texts))
+            return [LocalAnswer(QWEN_ATO, QWEN_ATO.model_dump_json(), 0.5) for _ in texts]
+
+    monkeypatch.setattr(cli, "load_qlora", lambda: ("tokenizer", "modelo"))
+    monkeypatch.setattr(cli, "LocalExtractor", FakeLocalExtractor)
+    return batches
+
+
+def write_qwen_predictions(tmp_path, predictions: dict[str, Ato | None]) -> None:
+    rows = [
+        {
+            "ato_id": ato_id,
+            "ato": ato.model_dump(mode="json") if ato else None,
+            "resposta": "{}",
+            "segundos": 0.5,
+        }
+        for ato_id, ato in predictions.items()
+    ]
+    write_jsonl(rows, tmp_path / "reports" / "qwen" / "atos.jsonl")
+
+
+def test_prever_comeca_pelo_ouro_grava_em_lotes_e_retoma(data_dir, tmp_path, fake_qwen, capsys):
+    write_parquet(
+        [
+            {"ato_id": "a", "text": "curto"},
+            {"ato_id": "b", "text": "texto do ouro"},
+            {"ato_id": "c", "text": "o trecho mais longo"},
+        ],
+        tmp_path / "app" / "atos.parquet",
+    )
+    write_jsonl([{"ato_id": "b", "text": "texto do ouro"}], data_dir / "gold" / "dev.jsonl")
+
+    dxp(data_dir, "prever", "--lote", "2")
+
+    assert fake_qwen == [["texto do ouro", "o trecho mais longo"], ["curto"]]
+    rows = read_jsonl(tmp_path / "reports" / "qwen" / "atos.jsonl")
+    assert [row["ato_id"] for row in rows] == ["b", "c", "a"]
+    assert rows[0]["ato"] == QWEN_ATO.model_dump(mode="json")
+
+    dxp(data_dir, "prever")
+
+    assert len(fake_qwen) == 2
+    assert "0 trechos a prever, 3 já em" in capsys.readouterr().out
+
+
+def test_prever_divide_os_trechos_entre_as_gpus(data_dir, tmp_path, fake_qwen):
+    write_parquet(
+        [{"ato_id": ato_id, "text": "x" * size} for ato_id, size in (("a", 3), ("b", 2), ("c", 1))],
+        tmp_path / "app" / "atos.parquet",
+    )
+    output = tmp_path / "parte1.jsonl"
+
+    dxp(data_dir, "prever", "--parte", "1", "--partes", "2", "--saida", str(output))
+
+    assert [row["ato_id"] for row in read_jsonl(output)] == ["b"]
+
+
+def test_prever_sem_trechos_sai_com_aviso(data_dir, fake_qwen):
+    with pytest.raises(SystemExit, match="sem trechos para prever"):
+        dxp(data_dir, "prever")
+
+
+def test_avaliar_com_qwen_usa_as_previsoes_gravadas(data_dir, tmp_path):
+    write_jsonl([{**GOLD_ROW, "ato_id": "a"}], data_dir / "gold" / "dev.jsonl")
+    write_parquet([{"ato_id": "a", "text": TEXT}], tmp_path / "app" / "atos.parquet")
+    write_qwen_predictions(tmp_path, {"a": QWEN_ATO})
+
+    dxp(data_dir, "avaliar", "--extrator", "qwen")
+
+    (path,) = (tmp_path / "reports").glob("*_qwen_dev.json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert report["campos"]["contratada_nome"]["f1"] == 1.0
+    assert (report["uso"]["chamadas"], report["uso"]["erros"]) == (1, 0)
+
+
+def test_qwen_sem_previsoes_sai_com_aviso(data_dir):
+    write_jsonl([GOLD_ROW], data_dir / "gold" / "dev.jsonl")
+
+    with pytest.raises(SystemExit, match="nenhuma previsão do Qwen"):
+        dxp(data_dir, "avaliar", "--extrator", "qwen")
+
+
+def test_comparar_mostra_o_que_muda_sem_gravar_o_painel_nem_a_conferencia(
+    data_dir, atos_file, tmp_path, capsys
+):
+    (ato,) = pq.read_table(atos_file).to_pylist()
+    write_qwen_predictions(tmp_path, {ato["ato_id"]: Ato(tipo="contrato", valor=1.0)})
+    write_csv([{"ato_id": "x", "correto": "s"}], data_dir / "gold" / "casamentos.csv")
+
+    dxp(data_dir, "comparar")
+
+    (path,) = (tmp_path / "reports").glob("*_comparacao_regex_qwen.json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert (report["totais"]["regex"]["casados"], report["totais"]["qwen"]["sem_par"]) == (1, 1)
+    assert report["mudancas"] == {"casado -> sem par": 1}
+    assert report["municipios"][0]["taxa_qwen"] == 0.0
+    assert not (tmp_path / "app").exists()
+    assert read_csv(data_dir / "gold" / "casamentos.csv") == [{"ato_id": "x", "correto": "s"}]
+    assert not (data_dir / "gold" / "casamentos_qwen.csv").exists()
+    assert "taxa_qwen" in capsys.readouterr().out
+
+
+def test_comparar_grava_a_conferencia_nova_dos_pares_do_qwen(data_dir, atos_file, tmp_path):
+    (ato,) = pq.read_table(atos_file).to_pylist()
+    write_qwen_predictions(tmp_path, {ato["ato_id"]: QWEN_ATO})
+
+    dxp(data_dir, "comparar")
+
+    (row,) = read_csv(data_dir / "gold" / "casamentos_qwen.csv")
+    assert (row["pncp_fornecedor"], row["correto"]) == ("ITALIA EMPREENDIMENTOS LTDA", "")
+
+
+def test_comparar_separa_os_trechos_que_o_qwen_viu_no_treino(data_dir, atos_file, tmp_path):
+    (ato,) = pq.read_table(atos_file).to_pylist()
+    write_qwen_predictions(tmp_path, {ato["ato_id"]: QWEN_ATO})
+    write_jsonl([{"ato_id": ato["ato_id"], "text": TEXT}], data_dir / "treino" / "rotulos_claude.jsonl")
+
+    dxp(data_dir, "comparar")
+
+    (path,) = (tmp_path / "reports").glob("*_comparacao_regex_qwen.json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert report["totais"]["qwen"]["casados"] == 1
+    assert report["totais_fora_do_treino"]["qwen"]["atos"] == 0
+    assert not (data_dir / "gold" / "casamentos_qwen.csv").exists()
 
 
 def test_precisao_imprime_json_com_o_resultado_da_conferencia(data_dir, capsys):
