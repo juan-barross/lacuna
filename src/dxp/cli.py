@@ -250,7 +250,8 @@ def cmd_reconcile(args: argparse.Namespace) -> None:
 
 
 def cmd_precision(args: argparse.Namespace) -> None:
-    print_json(review_precision(args.data_dir / "gold" / "casamentos.csv"))
+    name = "casamentos.csv" if args.extractor == "regex" else "casamentos_qwen.csv"
+    print_json(review_precision(args.data_dir / "gold" / name))
 
 
 def prediction_queue(data_dir: Path) -> list[dict]:
@@ -388,7 +389,11 @@ COMMANDS = {
     "conciliar": Command(
         cmd_reconcile, "concilia os atos com o PNCP e grava os dados do painel", (EXTRACTOR_OPTION,)
     ),
-    "precisao": Command(cmd_precision, "precisão do casamento na amostra conferida à mão"),
+    "precisao": Command(
+        cmd_precision,
+        "precisão do casamento na amostra conferida à mão",
+        (Option("--extrator", "extractor", ["regex", QWEN], "regex"),),
+    ),
     "prever": Command(
         cmd_predict,
         "prevê com o Qwen ajustado, numa GPU, os trechos de app/data em lotes e retomando de onde parou",

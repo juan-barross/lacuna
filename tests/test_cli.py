@@ -473,6 +473,14 @@ def test_precisao_imprime_json_com_o_resultado_da_conferencia(data_dir, capsys):
     assert (result["conferidos"], result["pendentes"], result["precisao"]) == (2, 1, 0.5)
 
 
+def test_precisao_do_qwen_le_os_casamentos_do_qwen(data_dir, capsys):
+    write_csv([{"ato_id": "a", "correto": "s"}], data_dir / "gold" / "casamentos_qwen.csv")
+
+    dxp(data_dir, "precisao", "--extrator", "qwen")
+
+    assert stdout_json(capsys)["precisao"] == 1.0
+
+
 class FakeQDClient:
     def __init__(self) -> None:
         self.searched: list[tuple[list[str], Period, int | None]] = []
