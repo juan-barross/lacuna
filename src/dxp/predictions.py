@@ -2,6 +2,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from dxp.files import read_jsonl
+from dxp.llm import parse_answer
 from dxp.local_model import ADAPTER, BASE_MODEL, LocalAnswer
 from dxp.schema import Ato
 
@@ -19,6 +20,13 @@ def prediction_row(ato_id: str, answer: LocalAnswer) -> dict:
         "resposta": answer.raw_output,
         "segundos": round(answer.seconds, 3),
     }
+
+
+def reparse_rows(rows: list[dict]) -> list[dict]:
+    return [
+        {**row, "ato": ato.model_dump(mode="json") if (ato := parse_answer(row["resposta"])) else None}
+        for row in rows
+    ]
 
 
 def read_predictions(path: Path) -> dict[str, Ato | None]:

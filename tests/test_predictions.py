@@ -2,7 +2,13 @@ import pytest
 
 from dxp.files import append_jsonl, read_jsonl
 from dxp.local_model import LocalAnswer
-from dxp.predictions import MissingPrediction, PredictionsExtractor, prediction_row, read_predictions
+from dxp.predictions import (
+    MissingPrediction,
+    PredictionsExtractor,
+    prediction_row,
+    read_predictions,
+    reparse_rows,
+)
 from dxp.schema import Ato
 
 ATO = Ato(tipo="contrato", contratada_nome="ITALIA EMPREENDIMENTOS LTDA", valor=95400.0)
@@ -21,6 +27,19 @@ def test_linha_de_previsao_guarda_ato_resposta_bruta_e_tempo():
 
 def test_resposta_invalida_vira_ato_nulo():
     assert prediction_row("g#0", LocalAnswer(None, "não sei", 1.0))["ato"] is None
+
+
+def test_rele_a_resposta_bruta_e_mantem_o_resto_da_linha():
+    repeated = ATO.model_dump_json() * 2
+    rows = [
+        {"ato_id": "a", "ato": None, "resposta": repeated, "segundos": 2.0},
+        {"ato_id": "b", "ato": {"tipo": "contrato"}, "resposta": "não sei", "segundos": 1.0},
+    ]
+
+    assert reparse_rows(rows) == [
+        {"ato_id": "a", "ato": ATO.model_dump(mode="json"), "resposta": rows[0]["resposta"], "segundos": 2.0},
+        {"ato_id": "b", "ato": None, "resposta": "não sei", "segundos": 1.0},
+    ]
 
 
 def test_le_as_previsoes_gravadas_em_lotes(tmp_path):

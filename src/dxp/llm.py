@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 from functools import cached_property
 from pathlib import Path
@@ -62,11 +63,45 @@ def local_messages(text: str) -> list[dict]:
     return [{"role": "system", "content": LOCAL_PROMPT}, {"role": "user", "content": text}]
 
 
+BR_VALUE = re.compile(r'("valor":\s*)(\d+(?:\.\d{3})+)\.(\d{2})(?=\s*[,}])')
+CURLY_CLOSE = re.compile(r'”(?=\s*,\s*")')
+LOOSE_BACKSLASH = re.compile(r'\\(?![\\"/bfnrtu])')
+OPENERS = "{[,:"
+CLOSERS = ":}]"
+
+
+def is_structural_quote(text: str, index: int) -> bool:
+    before = text[:index].rstrip()[-1:]
+    after = text[index + 1 :].lstrip()
+    if before in OPENERS or after[:1] in CLOSERS:
+        return True
+    return after[:1] == "," and after[1:].lstrip()[:1] == '"'
+
+
+def escape_inner_quotes(text: str) -> str:
+    return "".join(
+        '\\"' if char == '"' and text[i - 1 : i] != "\\" and not is_structural_quote(text, i) else char
+        for i, char in enumerate(text)
+    )
+
+
+def repair_json(text: str) -> str:
+    text = BR_VALUE.sub(lambda m: f"{m[1]}{m[2].replace('.', '')}.{m[3]}", text)
+    text = LOOSE_BACKSLASH.sub(r"\\\\", CURLY_CLOSE.sub('"', text))
+    return escape_inner_quotes(text)
+
+
 def parse_answer(answer: str) -> Ato | None:
-    try:
-        return Ato.model_validate_json(answer[answer.find("{") : answer.rfind("}") + 1])
-    except ValidationError:
+    start = answer.find("{")
+    if start < 0:
         return None
+    for candidate in (answer[start:], repair_json(answer[start:])):
+        try:
+            data, _ = json.JSONDecoder().raw_decode(candidate)
+            return Ato.model_validate(data)
+        except (json.JSONDecodeError, ValidationError):
+            continue
+    return None
 
 
 class Call(BaseModel):

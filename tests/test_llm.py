@@ -325,6 +325,47 @@ def test_resposta_local_ignora_texto_em_volta_do_json(answer):
     assert parse_answer(answer) == ATO
 
 
+def test_resposta_local_repetida_fica_com_o_primeiro_json():
+    second = Ato(tipo="contrato", valor=99.0).model_dump_json()
+
+    assert parse_answer(f"{ATO.model_dump_json()}\n{second}") == ATO
+
+
+def test_resposta_local_com_aspas_sem_escape_no_texto():
+    answer = (
+        '{"tipo": "contrato", "contratada_nome": "BANDA X", '
+        '"objeto": "show na "Expo Macaé 2026", visando atender a Educação", "valor": 244520.0}'
+    )
+
+    ato = parse_answer(answer)
+
+    assert ato.objeto == 'show na "Expo Macaé 2026", visando atender a Educação'
+    assert (ato.contratada_nome, ato.valor) == ("BANDA X", 244520.0)
+
+
+def test_resposta_local_que_fecha_o_texto_com_aspa_curva():
+    answer = '{"tipo": "contrato", "objeto": "manutenção “preventiva” de veículos”, "valor": 247528.08}'
+
+    ato = parse_answer(answer)
+
+    assert (ato.objeto, ato.valor) == ("manutenção “preventiva” de veículos", 247528.08)
+
+
+def test_resposta_local_com_barra_invertida_solta():
+    answer = '{"tipo": "contrato", "objeto": "construção \\execução de contenção", "valor": 10.0}'
+
+    assert parse_answer(answer).objeto == "construção \\execução de contenção"
+
+
+@pytest.mark.parametrize(
+    ("raw", "valor"), [("820.068.00", 820068.0), ("4193.439.98", 4193439.98), ("1.234.567.89", 1234567.89)]
+)
+def test_resposta_local_com_valor_no_formato_brasileiro(raw, valor):
+    answer = f'{{"tipo": "contrato", "valor": {raw}, "data_assinatura": "2026-07-20"}}'
+
+    assert parse_answer(answer).valor == valor
+
+
 @pytest.mark.parametrize(
     "answer",
     [
