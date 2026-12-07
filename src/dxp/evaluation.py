@@ -13,6 +13,7 @@ from dxp.text import fold, token_f1
 SEED = 2026
 FUZZY_FIELDS = {"objeto": 0.5, "contratada_nome": 0.8}
 QUEUE_FIELDS = ("ato_id", "territory_name", "date", "text")
+TRAINING_FIELDS = ("tipo", "contratada_nome", "valor", "data_assinatura")
 REVIEW_FIELDS = ("ato_id", "contratada_nome", "valor", "data_assinatura", "pncp_fornecedor", "pncp_valor")
 
 
@@ -120,3 +121,31 @@ def review_precision(path: Path) -> dict:
         "ic_inferior": round(low, 3),
         "ic_superior": round(high, 3),
     }
+
+
+def divergences(first: Ato, second: Ato) -> list[str]:
+    a, b = first.model_dump(), second.model_dump()
+    return [
+        field
+        for field in TRAINING_FIELDS
+        if (a[field] is None) != (b[field] is None)
+        or (a[field] is not None and not same(field, a[field], b[field]))
+    ]
+
+
+def training_queue(
+    rows: list[dict], first: Callable[[str], Ato], second: Callable[[str], Ato], size: int = 150
+) -> list[dict]:
+    candidates = []
+    for row in rows:
+        draft = second(row["text"])
+        fields = divergences(first(row["text"]), draft)
+        if fields:
+            candidates.append(
+                {
+                    **{k: row[k] for k in QUEUE_FIELDS},
+                    "divergencias": fields,
+                    "rascunho": draft.model_dump(mode="json"),
+                }
+            )
+    return stratified(candidates, size)

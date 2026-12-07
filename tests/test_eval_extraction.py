@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from dxp.evaluation import agreement, precision_recall_f1, same, score
+from dxp.evaluation import agreement, divergences, precision_recall_f1, same, score, training_queue
 from dxp.schema import Ato
 
 GOLD = [
@@ -80,3 +80,34 @@ def test_concordancia_ignora_campo_vazio_nos_dois():
     assert result["valor"] == {"concordancia": 1.0, "n": 1}
     assert result["objeto"] == {"concordancia": 0.0, "n": 1}
     assert result["processo"] == {"concordancia": None, "n": 0}
+
+
+def test_divergencias_so_nos_campos_que_mudam_o_casamento():
+    regex = Ato(tipo="contrato", contratada_nome="ITALIA LTDA", valor=10.0, processo="1/2026")
+    qwen = Ato(tipo="contrato", contratada_nome="Italia Ltda", valor=12.0, data_assinatura=date(2026, 1, 2))
+
+    assert divergences(regex, qwen) == ["valor", "data_assinatura"]
+
+
+def test_fila_de_treino_pega_so_onde_os_extratores_discordam():
+    rows = [
+        {"ato_id": f"{city}#{i}", "territory_name": city, "date": "2026-01-01", "text": f"{city} {i}"}
+        for city in ("Macaé", "Niterói")
+        for i in range(3)
+    ]
+    same_answer = Ato(tipo="contrato", valor=1.0)
+
+    def regex(text):
+        return same_answer
+
+    def qwen(text):
+        return same_answer if text.endswith("0") else Ato(tipo="outro")
+
+    queue = training_queue(rows, regex, qwen, size=3)
+
+    assert len(queue) == 3
+    assert {row["territory_name"] for row in queue} == {"Macaé", "Niterói"}
+    assert all(not row["ato_id"].endswith("#0") for row in queue)
+    assert queue[0]["divergencias"] == ["tipo", "valor"]
+    assert queue[0]["rascunho"] == Ato(tipo="outro").model_dump(mode="json")
+    assert set(queue[0]) == {"ato_id", "territory_name", "date", "text", "divergencias", "rascunho"}
