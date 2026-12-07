@@ -1,0 +1,282 @@
+{
+  "totais": {
+    "regex": {
+      "atos": 3877,
+      "elegiveis": 2649,
+      "casados": 1676,
+      "provaveis": 141,
+      "sem_par": 832,
+      "fora_do_escopo": 1216,
+      "sem_valor": 12,
+      "taxa": 0.633,
+      "ic_inferior": 0.614,
+      "ic_superior": 0.651
+    },
+    "qwen": {
+      "atos": 3877,
+      "elegiveis": 2536,
+      "casados": 1747,
+      "provaveis": 96,
+      "sem_par": 693,
+      "fora_do_escopo": 1281,
+      "sem_valor": 60,
+      "taxa": 0.689,
+      "ic_inferior": 0.671,
+      "ic_superior": 0.707
+    },
+    "qwen-verificado": {
+      "atos": 3877,
+      "elegiveis": 2533,
+      "casados": 1758,
+      "provaveis": 87,
+      "sem_par": 688,
+      "fora_do_escopo": 1281,
+      "sem_valor": 63,
+      "taxa": 0.694,
+      "ic_inferior": 0.676,
+      "ic_superior": 0.712
+    }
+  },
+  "totais_fora_do_treino": {
+    "regex": {
+      "atos": 3588,
+      "elegiveis": 2383,
+      "casados": 1512,
+      "provaveis": 124,
+      "sem_par": 747,
+      "fora_do_escopo": 1193,
+      "sem_valor": 12,
+      "taxa": 0.634,
+      "ic_inferior": 0.615,
+      "ic_superior": 0.654
+    },
+    "qwen": {
+      "atos": 3588,
+      "elegiveis": 2278,
+      "casados": 1569,
+      "provaveis": 90,
+      "sem_par": 619,
+      "fora_do_escopo": 1253,
+      "sem_valor": 57,
+      "taxa": 0.689,
+      "ic_inferior": 0.669,
+      "ic_superior": 0.707
+    },
+    "qwen-verificado": {
+      "atos": 3588,
+      "elegiveis": 2275,
+      "casados": 1579,
+      "provaveis": 82,
+      "sem_par": 614,
+      "fora_do_escopo": 1253,
+      "sem_valor": 60,
+      "taxa": 0.694,
+      "ic_inferior": 0.675,
+      "ic_superior": 0.713
+    }
+  },
+  "mudancas": {
+    "sem par -> fora do escopo": 78,
+    "sem par -> sem valor": 54,
+    "sem par -> casado": 50,
+    "prov\u00e1vel -> casado": 50,
+    "fora do escopo -> sem par": 25,
+    "casado -> sem par": 14,
+    "casado -> fora do escopo": 14,
+    "casado -> prov\u00e1vel": 14,
+    "prov\u00e1vel -> sem par": 11,
+    "fora do escopo -> casado": 11,
+    "sem par -> prov\u00e1vel": 8,
+    "prov\u00e1vel -> fora do escopo": 5,
+    "sem valor -> fora do escopo": 5,
+    "prov\u00e1vel -> sem valor": 2,
+    "sem valor -> casado": 2,
+    "sem valor -> sem par": 1,
+    "sem valor -> prov\u00e1vel": 1,
+    "fora do escopo -> sem valor": 1
+  },
+  "mudancas_verificado": {
+    "prov\u00e1vel -> casado": 11,
+    "sem par -> casado": 3,
+    "sem par -> prov\u00e1vel": 3,
+    "casado -> sem valor": 2,
+    "prov\u00e1vel -> sem valor": 1,
+    "prov\u00e1vel -> sem par": 1,
+    "casado -> prov\u00e1vel": 1
+  },
+  "uso": {
+    "modelo": "Qwen/Qwen2.5-1.5B-Instruct + juan1211/lacuna-extrator-qwen2.5-1.5b-lora",
+    "chamadas": 3877,
+    "erros": 0,
+    "custo_total_usd": 0.0
+  },
+  "uso_verificado": {
+    "modelo": "Qwen/Qwen2.5-1.5B-Instruct + juan1211/lacuna-extrator-qwen2.5-1.5b-lora",
+    "chamadas": 3877,
+    "erros": 0,
+    "custo_total_usd": 0.0,
+    "ajustes": {
+      "nome ancorado no texto": 211,
+      "data fora do texto": 16,
+      "valor fora do texto": 15
+    }
+  },
+  "municipios": [
+    {
+      "municipio": "Angra dos Reis",
+      "elegiveis_regex": 23,
+      "taxa_regex": 0.478,
+      "sem_par_regex": 10,
+      "elegiveis_qwen": 22,
+      "taxa_qwen": 0.636,
+      "sem_par_qwen": 4,
+      "elegiveis_qwen-verificado": 22,
+      "taxa_qwen-verificado": 0.727,
+      "sem_par_qwen-verificado": 4
+    },
+    {
+      "municipio": "Arma\u00e7\u00e3o dos B\u00fazios",
+      "elegiveis_regex": 30,
+      "taxa_regex": 0.533,
+      "sem_par_regex": 11,
+      "elegiveis_qwen": 35,
+      "taxa_qwen": 0.514,
+      "sem_par_qwen": 15,
+      "elegiveis_qwen-verificado": 35,
+      "taxa_qwen-verificado": 0.514,
+      "sem_par_qwen-verificado": 15
+    },
+    {
+      "municipio": "Belford Roxo",
+      "elegiveis_regex": 71,
+      "taxa_regex": 0.042,
+      "sem_par_regex": 63,
+      "elegiveis_qwen": 54,
+      "taxa_qwen": 0.037,
+      "sem_par_qwen": 50,
+      "elegiveis_qwen-verificado": 54,
+      "taxa_qwen-verificado": 0.037,
+      "sem_par_qwen-verificado": 50
+    },
+    {
+      "municipio": "Casimiro de Abreu",
+      "elegiveis_regex": 22,
+      "taxa_regex": 0.591,
+      "sem_par_regex": 8,
+      "elegiveis_qwen": 22,
+      "taxa_qwen": 0.682,
+      "sem_par_qwen": 7,
+      "elegiveis_qwen-verificado": 22,
+      "taxa_qwen-verificado": 0.682,
+      "sem_par_qwen-verificado": 7
+    },
+    {
+      "municipio": "Cordeiro",
+      "elegiveis_regex": 153,
+      "taxa_regex": 0.523,
+      "sem_par_regex": 65,
+      "elegiveis_qwen": 143,
+      "taxa_qwen": 0.622,
+      "sem_par_qwen": 52,
+      "elegiveis_qwen-verificado": 143,
+      "taxa_qwen-verificado": 0.622,
+      "sem_par_qwen-verificado": 52
+    },
+    {
+      "municipio": "Maca\u00e9",
+      "elegiveis_regex": 600,
+      "taxa_regex": 0.687,
+      "sem_par_regex": 164,
+      "elegiveis_qwen": 573,
+      "taxa_qwen": 0.752,
+      "sem_par_qwen": 126,
+      "elegiveis_qwen-verificado": 573,
+      "taxa_qwen-verificado": 0.754,
+      "sem_par_qwen-verificado": 126
+    },
+    {
+      "municipio": "Niter\u00f3i",
+      "elegiveis_regex": 186,
+      "taxa_regex": 0.478,
+      "sem_par_regex": 89,
+      "elegiveis_qwen": 184,
+      "taxa_qwen": 0.511,
+      "sem_par_qwen": 82,
+      "elegiveis_qwen-verificado": 182,
+      "taxa_qwen-verificado": 0.516,
+      "sem_par_qwen-verificado": 82
+    },
+    {
+      "municipio": "Nova Igua\u00e7u",
+      "elegiveis_regex": 126,
+      "taxa_regex": 0.373,
+      "sem_par_regex": 74,
+      "elegiveis_qwen": 126,
+      "taxa_qwen": 0.389,
+      "sem_par_qwen": 74,
+      "elegiveis_qwen-verificado": 126,
+      "taxa_qwen-verificado": 0.389,
+      "sem_par_qwen-verificado": 74
+    },
+    {
+      "municipio": "Quissam\u00e3",
+      "elegiveis_regex": 122,
+      "taxa_regex": 0.893,
+      "sem_par_regex": 10,
+      "elegiveis_qwen": 125,
+      "taxa_qwen": 0.896,
+      "sem_par_qwen": 11,
+      "elegiveis_qwen-verificado": 125,
+      "taxa_qwen-verificado": 0.904,
+      "sem_par_qwen-verificado": 11
+    },
+    {
+      "municipio": "Rio de Janeiro",
+      "elegiveis_regex": 397,
+      "taxa_regex": 0.37,
+      "sem_par_regex": 200,
+      "elegiveis_qwen": 354,
+      "taxa_qwen": 0.429,
+      "sem_par_qwen": 159,
+      "elegiveis_qwen-verificado": 354,
+      "taxa_qwen-verificado": 0.435,
+      "sem_par_qwen-verificado": 158
+    },
+    {
+      "municipio": "S\u00e3o Jos\u00e9 do Vale do Rio Preto",
+      "elegiveis_regex": 446,
+      "taxa_regex": 0.854,
+      "sem_par_regex": 46,
+      "elegiveis_qwen": 426,
+      "taxa_qwen": 0.944,
+      "sem_par_qwen": 16,
+      "elegiveis_qwen-verificado": 425,
+      "taxa_qwen-verificado": 0.951,
+      "sem_par_qwen-verificado": 14
+    },
+    {
+      "municipio": "Saquarema",
+      "elegiveis_regex": 473,
+      "taxa_regex": 0.778,
+      "sem_par_regex": 92,
+      "elegiveis_qwen": 471,
+      "taxa_qwen": 0.783,
+      "sem_par_qwen": 96,
+      "elegiveis_qwen-verificado": 471,
+      "taxa_qwen-verificado": 0.79,
+      "sem_par_qwen-verificado": 94
+    },
+    {
+      "municipio": "Sumidouro",
+      "elegiveis_regex": 0,
+      "taxa_regex": null,
+      "sem_par_regex": 0,
+      "elegiveis_qwen": 1,
+      "taxa_qwen": 0.0,
+      "sem_par_qwen": 1,
+      "elegiveis_qwen-verificado": 1,
+      "taxa_qwen-verificado": 0.0,
+      "sem_par_qwen-verificado": 1
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -14,14 +15,31 @@ import pyarrow.parquet as pq
 from dxp import coverage, pncp, qd
 from dxp.anonymize import anonymize_files, target_files
 from dxp.compare import CITY_COLUMNS, by_city, reconcile_with, status_changes, totals
-from dxp.evaluation import agreement, review_precision, score, write_queue, write_review
+from dxp.evaluation import (
+    QUEUE_FIELDS,
+    agreement,
+    review_precision,
+    score,
+    training_queue,
+    write_queue,
+    write_review,
+)
 from dxp.explorer import explorer_data
-from dxp.files import append_jsonl, load_env, read_csv, read_jsonl, read_jsonl_or_empty, write_csv
+from dxp.files import (
+    append_jsonl,
+    load_env,
+    read_csv,
+    read_jsonl,
+    read_jsonl_or_empty,
+    write_csv,
+    write_jsonl,
+)
+from dxp.grounding import GroundedExtractor
 from dxp.llm import FREE_MODEL, LLMExtractor
 from dxp.local_model import LocalExtractor, load_qlora
 from dxp.period import Period
 from dxp.pipeline import ExtractionFailed, Extractor, publish_reconciliation
-from dxp.predictions import PredictionsExtractor, prediction_row, read_predictions
+from dxp.predictions import PredictionsExtractor, prediction_row, read_predictions, reparse_rows
 from dxp.privacy import anonymize_row
 from dxp.regex_baseline import RegexExtractor, extract
 from dxp.segment import build_atos
@@ -41,6 +59,7 @@ EXTRACTORS: dict[str, Callable[[], Extractor]] = {
 }
 LLM_EXTRACTORS = [name for name in EXTRACTORS if name != "regex"]
 QWEN = "qwen"
+QWEN_CHECKED = "qwen-verificado"
 GOLD_SPLITS = ("dev", "test")
 RATE_COLUMNS = [
     "municipio",
@@ -70,13 +89,14 @@ class Command:
     options: tuple[Option, ...] = ()
 
 
-EXTRACTOR_OPTION = Option("--extrator", "extractor", [*EXTRACTORS, QWEN], "regex")
+EXTRACTOR_OPTION = Option("--extrator", "extractor", [*EXTRACTORS, QWEN, QWEN_CHECKED], "regex")
 LLM_EXTRACTOR_OPTION = Option("--extrator", "extractor", LLM_EXTRACTORS, "llm")
 SPLIT_OPTION = Option("--split", "split", list(GOLD_SPLITS), "dev")
 PART_OPTION = Option("--parte", "part", None, 0, int)
 PARTS_OPTION = Option("--partes", "parts", None, 1, int)
 BATCH_OPTION = Option("--lote", "batch", None, 32, int)
 OUTPUT_OPTION = Option("--saida", "output", None, None, Path)
+SIZE_OPTION = Option("--tamanho", "size", None, 150, int)
 
 
 def qwen_predictions() -> Path:
@@ -101,7 +121,11 @@ def qwen_extractor(data_dir: Path) -> PredictionsExtractor:
 
 
 def build_extractor(name: str, data_dir: Path) -> Extractor:
-    return qwen_extractor(data_dir) if name == QWEN else EXTRACTORS[name]()
+    if name == QWEN:
+        return qwen_extractor(data_dir)
+    if name == QWEN_CHECKED:
+        return GroundedExtractor(qwen_extractor(data_dir), extract)
+    return EXTRACTORS[name]()
 
 
 def load_scope() -> list[str]:
@@ -258,11 +282,46 @@ def cmd_predict(args: argparse.Namespace) -> None:
         print(f"{finished}/{len(pending)}", flush=True)
 
 
+def cmd_reparse(args: argparse.Namespace) -> None:
+    path = qwen_predictions()
+    if not path.exists():
+        raise SystemExit(f"nenhuma previsão do Qwen em {path}: rode dxp prever numa GPU")
+    rows = read_jsonl(path)
+    fixed = reparse_rows(rows)
+    write_jsonl(fixed, path)
+    before, after = (sum(row["ato"] is None for row in table) for table in (rows, fixed))
+    print(f"respostas inválidas: {before} antes, {after} depois, em {len(rows)}")
+
+
+def cmd_training_queue(args: argparse.Namespace) -> None:
+    output = args.data_dir / "treino" / "fila_rodada2.jsonl"
+    if output.exists():
+        raise SystemExit(f"{output} já existe; apague para sortear de novo")
+    known = {
+        row["ato_id"]
+        for path in (
+            args.data_dir / "treino" / "rotulos_claude.jsonl",
+            *(args.data_dir / "gold" / f"{split}.jsonl" for split in GOLD_SPLITS),
+        )
+        for row in read_jsonl_or_empty(path)
+    }
+    rows = [
+        row
+        for row in pq.read_table(APP_DATA / "atos.parquet", columns=list(QUEUE_FIELDS)).to_pylist()
+        if row["ato_id"] not in known
+    ]
+    queue = training_queue(rows, extract, build_extractor(QWEN_CHECKED, args.data_dir), args.size)
+    write_jsonl(queue, output)
+    counts = Counter(field for row in queue for field in row["divergencias"])
+    print(f"{len(queue)} trechos em {output}")
+    print_table([{"campo": f, "trechos": n} for f, n in counts.most_common()], ["campo", "trechos"])
+
+
 def cmd_compare(args: argparse.Namespace) -> None:
     processed = args.data_dir / "processed"
     atos = pq.read_table(processed / "atos.parquet").to_pylist()
     contracts = pq.read_table(processed / "pncp_contratos.parquet").to_pylist()
-    extractors = {name: build_extractor(name, args.data_dir) for name in ("regex", QWEN)}
+    extractors = {name: build_extractor(name, args.data_dir) for name in ("regex", QWEN, QWEN_CHECKED)}
     rows = reconcile_with(atos, contracts, extractors)
     trained = {
         row["ato_id"] for row in read_jsonl_or_empty(args.data_dir / "treino" / "rotulos_claude.jsonl")
@@ -275,7 +334,9 @@ def cmd_compare(args: argparse.Namespace) -> None:
         "totais": {name: totals(reconciled) for name, reconciled in rows.items()},
         "totais_fora_do_treino": {name: totals(reconciled) for name, reconciled in unseen.items()},
         "mudancas": status_changes(rows["regex"], rows[QWEN]),
+        "mudancas_verificado": status_changes(rows[QWEN], rows[QWEN_CHECKED]),
         "uso": extractors[QWEN].usage(),
+        "uso_verificado": extractors[QWEN_CHECKED].usage(),
     }
     write_report("comparacao_regex_qwen", {**summary, "municipios": cities})
     added = write_review(unseen[QWEN], args.data_dir / "gold" / "casamentos_qwen.csv")
@@ -336,6 +397,12 @@ COMMANDS = {
     "comparar": Command(
         cmd_compare, "concilia com o regex e com as previsões do Qwen e compara, sem gravar o painel"
     ),
+    "fila-treino": Command(
+        cmd_training_queue,
+        "sorteia, fora do treino e do ouro, trechos em que regex e Qwen verificado discordam",
+        (SIZE_OPTION,),
+    ),
+    "reler": Command(cmd_reparse, "relê as respostas gravadas do Qwen com o leitor de JSON atual, sem GPU"),
     "cobertura": Command(cmd_coverage, "texto disponível por município"),
     "anonimizar": Command(cmd_anonymize, "mascara dados pessoais nos arquivos versionados, no lugar"),
     "explorador": Command(cmd_explorer, "grava os dados do explorador da demo com as previsões do teste"),

@@ -370,6 +370,44 @@ def test_avaliar_com_qwen_usa_as_previsoes_gravadas(data_dir, tmp_path):
     assert (report["uso"]["chamadas"], report["uso"]["erros"]) == (1, 0)
 
 
+def test_avaliar_com_qwen_verificado_ancora_o_nome_no_texto(data_dir, tmp_path):
+    write_jsonl([{**GOLD_ROW, "ato_id": "a"}], data_dir / "gold" / "dev.jsonl")
+    write_parquet([{"ato_id": "a", "text": TEXT}], tmp_path / "app" / "atos.parquet")
+    rewritten = QWEN_ATO.model_copy(update={"contratada_nome": "ITALIA EMPRENDIMENTS LTDA."})
+    write_qwen_predictions(tmp_path, {"a": rewritten})
+
+    dxp(data_dir, "avaliar", "--extrator", "qwen-verificado")
+
+    (path,) = (tmp_path / "reports").glob("*_qwen-verificado_dev.json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert report["campos"]["contratada_nome"]["f1"] == 1.0
+    assert report["uso"]["ajustes"] == {"nome ancorado no texto": 1}
+
+
+def test_reler_recupera_respostas_gravadas_sem_gpu(data_dir, tmp_path, capsys):
+    path = tmp_path / "reports" / "qwen" / "atos.jsonl"
+    broken = '{"tipo": "contrato", "valor": 820.068.00}'
+    write_jsonl(
+        [
+            {"ato_id": "a", "ato": None, "resposta": broken, "segundos": 1.0},
+            {"ato_id": "b", "ato": None, "resposta": "não sei", "segundos": 1.0},
+        ],
+        path,
+    )
+
+    dxp(data_dir, "reler")
+
+    rows = read_jsonl(path)
+    assert rows[0]["ato"]["valor"] == 820068.0
+    assert (rows[1]["ato"], rows[0]["segundos"]) == (None, 1.0)
+    assert "respostas inválidas: 2 antes, 1 depois, em 2" in capsys.readouterr().out
+
+
+def test_reler_sem_previsoes_sai_com_aviso(data_dir):
+    with pytest.raises(SystemExit, match="nenhuma previsão do Qwen"):
+        dxp(data_dir, "reler")
+
+
 def test_qwen_sem_previsoes_sai_com_aviso(data_dir):
     write_jsonl([GOLD_ROW], data_dir / "gold" / "dev.jsonl")
 
@@ -390,6 +428,8 @@ def test_comparar_mostra_o_que_muda_sem_gravar_o_painel_nem_a_conferencia(
     report = json.loads(path.read_text(encoding="utf-8"))
     assert (report["totais"]["regex"]["casados"], report["totais"]["qwen"]["sem_par"]) == (1, 1)
     assert report["mudancas"] == {"casado -> sem par": 1}
+    assert report["mudancas_verificado"] == {"sem par -> provável": 1}
+    assert report["uso_verificado"]["ajustes"] == {"valor fora do texto": 1}
     assert report["municipios"][0]["taxa_qwen"] == 0.0
     assert not (tmp_path / "app").exists()
     assert read_csv(data_dir / "gold" / "casamentos.csv") == [{"ato_id": "x", "correto": "s"}]
@@ -572,3 +612,22 @@ def test_amostra_grava_a_fila_ja_anonimizada(data_dir, capsys, cpf):
     assert cpf not in row["text"]
     assert "Maria Souza Lima" not in row["text"]
     assert "[CPF]" in row["text"]
+
+
+def test_fila_treino_sorteia_fora_do_treino_onde_os_extratores_discordam(data_dir, tmp_path, capsys):
+    rows = [
+        {"ato_id": ato_id, "territory_name": "Rio de Janeiro", "date": "2025-10-01", "text": TEXT + suffix}
+        for ato_id, suffix in (("a", ""), ("b", " "), ("c", "  "))
+    ]
+    write_parquet(rows, tmp_path / "app" / "atos.parquet")
+    write_jsonl([{"ato_id": "c", "text": "x"}], data_dir / "treino" / "rotulos_claude.jsonl")
+    write_qwen_predictions(tmp_path, {"a": Ato(tipo="outro"), "b": QWEN_ATO, "c": Ato(tipo="outro")})
+
+    dxp(data_dir, "fila-treino")
+
+    (row,) = read_jsonl(data_dir / "treino" / "fila_rodada2.jsonl")
+    assert (row["ato_id"], row["rascunho"]["tipo"]) == ("a", "outro")
+    assert "tipo" in row["divergencias"]
+    assert "1 trechos em" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="já existe"):
+        dxp(data_dir, "fila-treino")
