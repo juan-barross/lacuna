@@ -125,9 +125,37 @@ dxp avaliar --extrator llm-gratis --split test
 dxp precisao
 ```
 
+## Qwen nos 3.877 extratos
+
+O Qwen ajustado leu todos os extratos em 55 minutos, em lote, numa sessão gratuita do Kaggle com duas T4 ([`notebooks/inferencia_qwen.ipynb`](notebooks/inferencia_qwen.ipynb)). Sete respostas vieram com JSON quebrado: valor no formato brasileiro (`820.068.00`), aspas dentro do nome, aspas curvas e barra solta. O leitor de JSON passou a consertar esses casos, e `dxp reler` refaz a leitura das respostas gravadas sem rodar o modelo de novo. Ficaram zero respostas inválidas.
+
+Olhando os erros do Qwen no conjunto ouro, o principal é o nome: o modelo reescreve em vez de copiar, às vezes puxando para o inglês ("TOURISM", "TECHNOLOGIA"). Daí saiu o extrator `qwen-verificado`, que confere a saída contra o próprio texto:
+
+- o nome é trocado pelo trecho mais parecido do texto (similaridade de pelo menos 0,85, juntando palavras quebradas por hífen no fim da linha);
+- valor e data só ficam se aparecem no texto; se não aparecem, entra o do regex quando ele aparece, e senão o campo fica vazio.
+
+No conjunto ouro, o F1 do nome subiu de 0,86 para 0,88 no dev e de 0,93 para 0,96 no teste, e nenhum outro campo mudou. A regra foi escolhida no dev e só depois medida no teste. Duas outras checagens, do processo e do número do contrato, pioraram ou não mudaram nada no dev e ficaram de fora. Nos 3.877 extratos, a verificação ancorou 211 nomes e tirou 16 datas e 15 valores que não estavam no texto.
+
+| Extração | Elegíveis | Casados | Sem par | Taxa de casamento (IC 95%) |
+|---|---|---|---|---|
+| regex | 2.649 | 1.676 | 832 | 63,3% (61,4 a 65,1) |
+| Qwen ajustado | 2.536 | 1.747 | 693 | 68,9% (67,1 a 70,7) |
+| Qwen verificado | 2.533 | 1.758 | 688 | 69,4% (67,6 a 71,2) |
+
+Com a leitura do Qwen, a parcela sem par cai de 31% para 27%. Esse número ainda não substitui o oficial: falta conferir à mão 100 pares casados com o Qwen (`data/gold/casamentos_qwen.csv`), como foi feito com o regex.
+
+Os trechos em que regex e Qwen discordam são os que mais ensinam ao modelo. `dxp fila-treino` sorteia 150 deles, fora do treino e do conjunto ouro, já com o rascunho do Qwen, para a segunda rodada de rótulos.
+
+```bash
+dxp reler                                      # relê as respostas gravadas do Qwen
+dxp avaliar --extrator qwen-verificado --split test
+dxp comparar                                   # regex, Qwen e Qwen verificado nos 3.877
+dxp fila-treino                                # data/treino/fila_rodada2.jsonl
+```
+
 ## Limitações
 
-A taxa usa a extração por regex. Pelo conjunto ouro, o regex erra cerca de um em cada cinco nomes, então parte dos 31% pode ser erro de extração.
+A taxa oficial usa a extração por regex. Pelo conjunto ouro, o regex erra cerca de um em cada cinco nomes, então parte dos 31% pode ser erro de extração.
 
 Só entram extratos com o cabeçalho padrão; Sumidouro, por exemplo, quase não o usa. A contratação temporária de pessoal (1.216 extratos, quase todos de Saquarema) fica fora, porque não vai para o PNCP.
 
@@ -168,7 +196,7 @@ dxp precisao                     # depois de preencher data/gold/casamentos.csv
 pytest
 ```
 
-São 434 testes, e nenhum acessa a internet: as APIs são simuladas com respostas gravadas. Um deles roda a CLI de ponta a ponta num diretório temporário, e três abrem os apps Streamlit sem navegador.
+São 497 testes, e nenhum acessa a internet: as APIs são simuladas com respostas gravadas. Um deles roda a CLI de ponta a ponta num diretório temporário, e três abrem os apps Streamlit sem navegador.
 
 ## Decisões
 
