@@ -95,3 +95,38 @@ def test_pending_com_a_fila_ausente_levanta_erro(anotar, gold):
 
 def test_rascunhos_ausentes_sao_lista_vazia(anotar, gold):
     assert anotar.drafts() == {}
+
+
+@pytest.fixture
+def round2(anotar, tmp_path, monkeypatch):
+    monkeypatch.setattr(anotar, "ROUND", True)
+    monkeypatch.setattr(anotar, "QUEUE", tmp_path / "fila_rodada2.jsonl")
+    monkeypatch.setattr(anotar, "ROUND_LABELS", tmp_path / "rotulos_rodada2.jsonl")
+    return tmp_path
+
+
+def test_rodada2_usa_o_rascunho_do_qwen_e_pula_os_ja_revisados(anotar, round2):
+    fila = [
+        {"ato_id": "a", "rascunho": {"tipo": "contrato"}},
+        {"ato_id": "b", "rascunho": {"tipo": "outro"}},
+    ]
+    write_jsonl(fila, round2 / "fila_rodada2.jsonl")
+    write_jsonl([{"ato_id": "a"}], round2 / "rotulos_rodada2.jsonl")
+
+    item, progress = anotar.pending()
+
+    assert anotar.drafts() == {"a": {"tipo": "contrato"}, "b": {"tipo": "outro"}}
+    assert (item["ato_id"], progress) == ("b", "**1 de 2 rotulados**")
+    assert anotar.target(item) == round2 / "rotulos_rodada2.jsonl"
+
+
+def test_divergencia_mostra_o_que_qwen_e_regex_leram(anotar):
+    item = {"text": "VALOR: R$ 1.500,00. ASSINATURA: 02/03/2026.", "divergencias": ["valor"]}
+
+    note = anotar.disagreement(item, {"valor": 15000.0})
+
+    assert "Qwen `15.000,00` · regex `1.500,00`" in note
+
+
+def test_sem_divergencia_nao_acrescenta_nada(anotar):
+    assert anotar.disagreement({"text": "x"}, {}) == ""

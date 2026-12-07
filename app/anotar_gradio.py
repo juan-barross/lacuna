@@ -1,16 +1,21 @@
 import json
 import re
+import sys
 from pathlib import Path
 
 import gradio as gr
 from pydantic import ValidationError
 
 from dxp.files import read_jsonl, read_jsonl_or_empty
+from dxp.regex_baseline import extract
 from dxp.schema import Ato
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = ROOT / "data" / "gold"
-QUEUE = GOLD / "fila.jsonl"
+TRAIN = ROOT / "data" / "treino"
+ROUND = "--rodada2" in sys.argv
+QUEUE = TRAIN / "fila_rodada2.jsonl" if ROUND else GOLD / "fila.jsonl"
+ROUND_LABELS = TRAIN / "rotulos_rodada2.jsonl"
 DRAFT = GOLD / "rascunho.jsonl"
 GUIDE = (ROOT / "docs" / "guia_anotacao.md").read_text(encoding="utf-8")
 TEXT_FIELDS = ["numero_contrato", "processo", "contratada_nome", "contratada_cnpj", "objeto"]
@@ -19,7 +24,17 @@ BLANK = ["contrato", *[""] * (len(TEXT_FIELDS) + len(EXTRA_FIELDS))]
 
 
 def drafts() -> dict[str, dict]:
+    if ROUND:
+        return {r["ato_id"]: r["rascunho"] for r in read_jsonl(QUEUE)}
     return {r["ato_id"]: r for r in read_jsonl_or_empty(DRAFT)}
+
+
+def label_files() -> list[Path]:
+    return [ROUND_LABELS] if ROUND else [GOLD / f"{split}.jsonl" for split in ("dev", "test")]
+
+
+def target(item: dict) -> Path:
+    return ROUND_LABELS if ROUND else GOLD / f"{item['split']}.jsonl"
 
 
 def br_number(value: float | None) -> str:
@@ -45,20 +60,39 @@ def to_date(raw: str) -> str | None:
 
 def pending() -> tuple[dict | None, str]:
     queue = read_jsonl(QUEUE)
-    done = {r["ato_id"] for split in ("dev", "test") for r in read_jsonl_or_empty(GOLD / f"{split}.jsonl")}
+    done = {r["ato_id"] for path in label_files() for r in read_jsonl_or_empty(path)}
     rest = [r for r in queue if r["ato_id"] not in done]
     progress = f"**{len(done)} de {len(queue)} rotulados**"
     return (rest[0] if rest else None), progress
+
+
+def shown(field: str, value) -> str:
+    if field == "valor":
+        value = br_number(value)
+    elif field == "data_assinatura":
+        value = br_date(value)
+    return f"`{value}`" if value else "vazio"
+
+
+def disagreement(item: dict, draft: dict) -> str:
+    fields = item.get("divergencias") or []
+    if not fields:
+        return ""
+    regex = extract(item["text"]).model_dump(mode="json")
+    lines = [f"- **{f}**: Qwen {shown(f, draft.get(f))} · regex {shown(f, regex.get(f))}" for f in fields]
+    return "\n\n**Regex e Qwen discordam. Confira no texto:**\n" + "\n".join(lines)
 
 
 def show():
     item, progress = pending()
     if item is None:
         return [None, progress, "Tudo rotulado.", "", *BLANK]
-    caption = f"{item['territory_name']} · {item['date']} · {item['split']} · `{item['ato_id']}`"
+    where = item.get("split", "rodada 2")
+    caption = f"{item['territory_name']} · {item['date']} · {where} · `{item['ato_id']}`"
     draft = drafts().get(item["ato_id"])
     if draft is None:
         return [item, progress, caption, item["text"], *BLANK]
+    caption += disagreement(item, draft)
     note = draft.get("observacao") or ""
     if "CONFERIR" in note:
         caption += "\n\n**Rascunho marcado para conferir.**"
@@ -99,16 +133,17 @@ def save(item, tipo, *values):
         "observacao": observacao.strip() or None,
         "origem": "rascunho_llm_revisado" if item["ato_id"] in drafts() else "manual",
     }
-    with (GOLD / f"{item['split']}.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+    path = target(item)
+    with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    return [item["split"], *show()]
+    return [str(path), *show()]
 
 
-def undo(last_split):
-    if last_split is None:
+def undo(last_path):
+    if last_path is None:
         gr.Info("Nada para desfazer nesta sessão.")
         return [None, *show()]
-    path = GOLD / f"{last_split}.jsonl"
+    path = Path(last_path)
     lines = path.read_text(encoding="utf-8").splitlines()
     path.write_text("".join(line + "\n" for line in lines[:-1]), encoding="utf-8", newline="\n")
     gr.Info("Último rótulo desfeito. O trecho voltou para a fila.")
@@ -117,7 +152,7 @@ def undo(last_split):
 
 with gr.Blocks(title="Anotação · Lacuna") as demo:
     item_state = gr.State()
-    last_split = gr.State()
+    last_path = gr.State()
     progress = gr.Markdown()
     with gr.Row():
         with gr.Column(scale=3):
@@ -140,8 +175,8 @@ with gr.Blocks(title="Anotação · Lacuna") as demo:
     fields = [tipo, *texts, valor, assinatura, observacao]
     view = [item_state, progress, caption, text, *fields]
     demo.load(show, outputs=view)
-    salvar.click(save, inputs=[item_state, *fields], outputs=[last_split, *view])
-    desfazer.click(undo, inputs=[last_split], outputs=[last_split, *view])
+    salvar.click(save, inputs=[item_state, *fields], outputs=[last_path, *view])
+    desfazer.click(undo, inputs=[last_path], outputs=[last_path, *view])
 
 
 if __name__ == "__main__":
