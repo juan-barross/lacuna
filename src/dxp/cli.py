@@ -298,18 +298,19 @@ def cmd_training_queue(args: argparse.Namespace) -> None:
     output = args.data_dir / "treino" / "fila_rodada2.jsonl"
     if output.exists():
         raise SystemExit(f"{output} já existe; apague para sortear de novo")
-    known = {
-        row["ato_id"]
+    labeled = [
+        row
         for path in (
             args.data_dir / "treino" / "rotulos_claude.jsonl",
             *(args.data_dir / "gold" / f"{split}.jsonl" for split in GOLD_SPLITS),
         )
         for row in read_jsonl_or_empty(path)
-    }
+    ]
+    known = {row["ato_id"] for row in labeled} | {row["text"] for row in labeled}
     rows = [
         row
         for row in pq.read_table(APP_DATA / "atos.parquet", columns=list(QUEUE_FIELDS)).to_pylist()
-        if row["ato_id"] not in known
+        if row["ato_id"] not in known and row["text"] not in known
     ]
     queue = training_queue(rows, extract, build_extractor(QWEN_CHECKED, args.data_dir), args.size)
     write_jsonl(queue, output)

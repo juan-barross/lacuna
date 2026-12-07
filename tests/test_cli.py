@@ -639,3 +639,17 @@ def test_fila_treino_sorteia_fora_do_treino_onde_os_extratores_discordam(data_di
     assert "1 trechos em" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="já existe"):
         dxp(data_dir, "fila-treino")
+
+
+def test_fila_treino_pula_trecho_com_o_mesmo_texto_do_ouro(data_dir, tmp_path):
+    rows = [
+        {"ato_id": ato_id, "territory_name": "Rio de Janeiro", "date": "2025-10-01", "text": TEXT + suffix}
+        for ato_id, suffix in (("a", ""), ("d", " "))
+    ]
+    write_parquet(rows, tmp_path / "app" / "atos.parquet")
+    write_jsonl([{"ato_id": "g", "text": TEXT + " "}], data_dir / "gold" / "dev.jsonl")
+    write_qwen_predictions(tmp_path, {"a": Ato(tipo="outro"), "d": Ato(tipo="outro")})
+
+    dxp(data_dir, "fila-treino")
+
+    assert [row["ato_id"] for row in read_jsonl(data_dir / "treino" / "fila_rodada2.jsonl")] == ["a"]
