@@ -1,0 +1,61 @@
+{
+  "campos": {
+    "tipo": {
+      "precision": 0.975,
+      "recall": 0.975,
+      "f1": 0.975,
+      "support": 40
+    },
+    "numero_contrato": {
+      "precision": 0.925,
+      "recall": 0.9487179487179487,
+      "f1": 0.9367088607594937,
+      "support": 39
+    },
+    "processo": {
+      "precision": 0.9459459459459459,
+      "recall": 0.9722222222222222,
+      "f1": 0.9589041095890412,
+      "support": 36
+    },
+    "contratada_nome": {
+      "precision": 0.9,
+      "recall": 0.9230769230769231,
+      "f1": 0.9113924050632911,
+      "support": 39
+    },
+    "contratada_cnpj": {
+      "precision": 0.8,
+      "recall": 0.8,
+      "f1": 0.8000000000000002,
+      "support": 5
+    },
+    "objeto": {
+      "precision": 0.95,
+      "recall": 0.9743589743589743,
+      "f1": 0.9620253164556962,
+      "support": 39
+    },
+    "valor": {
+      "precision": 0.8947368421052632,
+      "recall": 0.8947368421052632,
+      "f1": 0.8947368421052632,
+      "support": 38
+    },
+    "data_assinatura": {
+      "precision": 0.8888888888888888,
+      "recall": 0.9411764705882353,
+      "f1": 0.9142857142857143,
+      "support": 34
+    }
+  },
+  "uso": {
+    "modelo": "Qwen/Qwen2.5-1.5B-Instruct + LoRA (qwen2.5-1.5b-r16-e3-rodada2)",
+    "chamadas": 40,
+    "erros": 0,
+    "custo_total_usd": 0.0,
+    "latencia_p50_s": 17.73,
+    "latencia_p95_s": 24.19,
+    "gpu": "Tesla T4"
+  }
+}
