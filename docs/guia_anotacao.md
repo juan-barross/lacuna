@@ -26,7 +26,7 @@ Rotule o que está **escrito no trecho**. Não complete com informação de fora
 **tipo**
 - `contrato`: contrato com fornecedor ou prestador, pessoa jurídica ou física, fruto de licitação, dispensa ou inexigibilidade. É o tipo que deveria aparecer no PNCP.
 - `pessoal`: contratação de pessoa física por tempo determinado (processo seletivo simplificado, art. 37, IX, da Constituição). Não passa pelo PNCP.
-- `outro`: o trecho não é um extrato de contrato. Exemplos: termo aditivo que entrou junto, errata, apostilamento ou rescisão. Os outros campos ficam vazios.
+- `outro`: o trecho não é um extrato de contrato. Exemplos: termo aditivo que entrou junto, errata, apostilamento ou rescisão. Termo de colaboração ou de fomento com organização da sociedade civil (Lei 13.019) também é `outro`, mesmo com o título "extrato do contrato": é parceria, não contratação da Lei 14.133. Os outros campos ficam vazios.
 
 **numero_contrato:** como está no texto, sem "nº" na frente (`195/2025-SEMED`, `06/2025`).
 
