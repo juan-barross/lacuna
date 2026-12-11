@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,11 @@ def open_painel():
 
 def extract_count(painel) -> int:
     (caption,) = [c.value for c in painel.caption if c.value.endswith(" extratos")]
-    return int(caption.split()[0])
+    return int(caption.split()[0].replace(".", ""))
+
+
+def html(painel) -> str:
+    return "".join(element.proto.body for element in painel.get("html"))
 
 
 @pytest.fixture(scope="module")
@@ -34,15 +39,15 @@ def expected_status(city: dict, rates: dict[str, dict]) -> str:
 
 def test_painel_abre_com_os_dados_versionados(painel):
     assert not painel.exception
-    assert painel.title[0].value == "Lacuna"
+    assert '<p class="lc-eyebrow">Lacuna</p>' in html(painel)
 
 
-def test_painel_mostra_as_quatro_metricas(painel):
-    assert [m.label for m in painel.metric] == [
-        "Extratos de contrato lidos",
-        "Com par no PNCP",
-        "Sem par no PNCP",
-        "Municípios sem texto no diário",
+def test_painel_mostra_os_quatro_cartoes(painel):
+    assert re.findall(r'<div class="lc-label">([^<]+)</div>', html(painel)) == [
+        "extratos lidos nos diários",
+        "dos elegíveis com par no PNCP",
+        "dos elegíveis sem par no PNCP",
+        "municípios sem texto no diário",
     ]
 
 
