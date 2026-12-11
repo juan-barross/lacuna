@@ -2,60 +2,63 @@
 
 [![ci](https://github.com/juan-barross/lacuna/actions/workflows/ci.yml/badge.svg)](https://github.com/juan-barross/lacuna/actions/workflows/ci.yml)
 
-Um em cada três extratos de contrato publicados nos diários oficiais de 13 municípios do RJ não tem registro correspondente no Portal Nacional de Contratações Públicas (PNCP).
+Um em cada quatro extratos de contrato publicados nos diários oficiais de 13 municípios do RJ não tem registro correspondente no Portal Nacional de Contratações Públicas (PNCP).
 
-O Lacuna lê os diários pelo [Querido Diário](https://queridodiario.ok.org.br/), separa os extratos de contrato, extrai empresa, CNPJ, valor e data, e procura cada extrato entre os contratos que as prefeituras registraram no [PNCP](https://pncp.gov.br/). Um extrato sem par é tratado como lacuna de dados: ele mostra que a informação não chegou ao portal federal e não diz nada sobre a legalidade do contrato.
+O Lacuna lê os diários pelo [Querido Diário](https://queridodiario.ok.org.br/), separa os extratos de contrato, extrai empresa, CNPJ, valor e data com um Qwen2.5-7B ajustado, e procura cada extrato entre os contratos que as prefeituras registraram no [PNCP](https://pncp.gov.br/). Um extrato sem par é tratado como lacuna de dados: ele mostra que a informação não chegou ao portal federal e não diz nada sobre a legalidade do contrato.
 
-- [Explorar os extratores](https://huggingface.co/spaces/juan1211/lacuna-extrator): os 60 trechos de teste do conjunto ouro, com o que o regex, o Qwen2.5-1.5B sem ajuste e o Qwen2.5-1.5B com QLoRA leram em cada campo. É uma página estática, sempre no ar.
-- [Ajuste fino](#avaliação): um Qwen2.5-1.5B ajustado com QLoRA em 18 minutos, numa T4 gratuita, passa o regex em todos os campos do teste.
+- [Ajuste fino](#ajuste-fino): o Qwen2.5-7B com LoRA acerta 400 de 409 campos no teste, contra 337 do regex. O treino leva menos de 7 minutos numa H100 da Modal.
 - [Rodar o painel](#como-rodar): a taxa por município, com `streamlit run app/streamlit_app.py` e os dados já incluídos no repositório.
+- [Explorar os extratores](https://huggingface.co/spaces/juan1211/lacuna-extrator): os 60 trechos de teste, com o que o regex e o Qwen2.5-1.5B da primeira rodada leram em cada campo.
 
 ![Painel do Lacuna](docs/painel.jpg)
 
 ## Resultado
 
-O período vai de outubro de 2025 a setembro de 2026. Foram lidos 3.877 extratos de contrato, dos quais 2.649 são elegíveis (contrato com fornecedor e valor identificado), e baixados 8.373 contratos municipais do PNCP.
+O período vai de outubro de 2025 a setembro de 2026. Foram lidos 3.877 extratos de contrato, dos quais 2.524 são elegíveis (contrato com fornecedor e valor identificados), e baixados 8.373 contratos municipais do PNCP.
 
 | | Extratos | % |
 |---|---:|---:|
-| Com par no PNCP | 1.676 | 63% |
-| Provável (valor e data batem, o nome não confirma) | 141 | 5% |
-| Sem par no PNCP | 832 | 31% |
+| Com par no PNCP | 1.780 | 71% |
+| Provável (valor e data batem, o nome não confirma) | 83 | 3% |
+| Sem par no PNCP | 661 | 26% |
 
-Por município, com intervalo de confiança de 95% (Wilson):
+A parcela com par é 70,5%, com intervalo de confiança de 95% de 68,7% a 72,3% (Wilson).
+
+Por município:
 
 | Município | Elegíveis | Com par | IC 95% |
 |---|---:|---:|---|
-| Quissamã | 122 | 89% | 83% a 94% |
-| São José do Vale do Rio Preto | 446 | 85% | 82% a 88% |
-| Saquarema | 473 | 78% | 74% a 81% |
-| Macaé | 600 | 69% | 65% a 72% |
-| Casimiro de Abreu | 22 | 59% | 39% a 77% |
-| Armação dos Búzios | 30 | 53% | 36% a 70% |
-| Cordeiro | 153 | 52% | 44% a 60% |
-| Angra dos Reis | 23 | 48% | 29% a 67% |
-| Niterói | 186 | 48% | 41% a 55% |
-| Rio de Janeiro | 397 | 37% | 32% a 42% |
-| Nova Iguaçu | 126 | 37% | 29% a 46% |
-| Belford Roxo | 71 | 4% | 1% a 12% |
+| São José do Vale do Rio Preto | 435 | 95% | 93% a 97% |
+| Quissamã | 125 | 92% | 86% a 96% |
+| Angra dos Reis | 19 | 84% | 62% a 94% |
+| Saquarema | 473 | 79% | 75% a 82% |
+| Macaé | 563 | 78% | 74% a 81% |
+| Casimiro de Abreu | 22 | 68% | 47% a 84% |
+| Cordeiro | 142 | 63% | 55% a 71% |
+| Armação dos Búzios | 31 | 58% | 41% a 74% |
+| Niterói | 190 | 50% | 44% a 58% |
+| Rio de Janeiro | 349 | 44% | 39% a 49% |
+| Nova Iguaçu | 121 | 41% | 33% a 50% |
+| Belford Roxo | 53 | 6% | 2% a 15% |
+| Sumidouro | 1 | 0% | 0% a 79% |
 
-Belford Roxo publicou 71 extratos elegíveis no diário e registrou 52 contratos no PNCP no mesmo período.
+Belford Roxo publicou 53 extratos elegíveis no diário e registrou 52 contratos no PNCP no mesmo período, mas só 3 extratos têm par no portal.
 
 Outros 6 municípios (Mesquita, Miguel Pereira, Quatis, Queimados, São João de Meriti e São Pedro da Aldeia) ficam fora da taxa porque o Querido Diário não tem o texto de nenhum diário deles, só o link para o PDF no site da prefeitura.
 
 ## Como funciona
 
 ```text
-Querido Diário ──> diários (texto) ──> extratos de contrato ──> campos (regex ou LLM) ──┐
+Querido Diário ──> diários (texto) ──> extratos de contrato ──> campos (Qwen 7B)    ──┐
                                                                                         ├──> conciliação ──> painel
 PNCP ──> órgãos municipais de cada cidade ──> contratos de cada órgão ──────────────────┘
 ```
 
 1. Ingestão (`qd.py`, `pncp.py`): download com cache em disco, retentativa e espera quando a API limita o ritmo.
 2. Segmentação (`segment.py`): cada extrato começa em "EXTRATO DO/DE CONTRATO" e vai até o próximo "EXTRATO".
-3. Extração (`regex_baseline.py`, `llm.py`): um baseline de regex, o Claude Opus 5.5 e um modelo gratuito (Nemotron 3.5) pelo OpenRouter, com saída estruturada no mesmo esquema (`schema.py`). As respostas dos LLMs ficam em cache, com custo e latência de cada chamada.
+3. Extração (`local_model.py`, `regex_baseline.py`, `llm.py`): o Qwen2.5-7B ajustado lê cada extrato e devolve JSON no esquema de `schema.py`. O regex, o Claude Opus 5.5 e um modelo gratuito do OpenRouter servem de comparação.
 4. Conciliação (`match.py`): mesmo município, valor a 1% e data a 60 dias; o nome da contratada (ou o CNPJ) decide entre casado e provável. As regras estão na [ADR 0005](docs/adr/0005-regras-de-conciliacao.md).
-5. Avaliação (`evaluation.py`): F1 por campo contra um conjunto ouro de 100 trechos e precisão do casamento numa amostra de 100 pares conferida à mão (seção [Avaliação](#avaliação)).
+5. Avaliação (`evaluation.py`): acertos e F1 por campo contra um conjunto ouro de 100 trechos revisados à mão (seção [Ajuste fino](#ajuste-fino)).
 
 ## O que deu errado no caminho
 
@@ -71,93 +74,87 @@ As duas APIs têm armadilhas. O Querido Diário satura o total em 10.000 resulta
 
 A máquina de desenvolvimento tem 4 GB de RAM. O Elasticsearch previsto no começo não coube, e a busca passou a usar o BM25 do DuckDB ([ADR 0004](docs/adr/0004-duckdb-no-lugar-do-elasticsearch.md)).
 
-## Avaliação
+## Ajuste fino
 
-A taxa de 31% saiu da extração por **regex**. Para saber o quanto confiar nela, montei um conjunto ouro de 100 trechos sorteados entre os municípios (40 no dev, 60 no teste) e comparei três extratores: o regex, o Claude Opus 5.5 e um modelo gratuito do OpenRouter (Nemotron 3.5).
+O conjunto ouro tem 100 trechos sorteados entre os municípios e revisados à mão: 40 no dev, usados para escolher o treino, e 60 no teste, medidos uma vez só no fim. Cada trecho tem 8 campos, e o teste soma 409 decisões de campo.
 
-F1 por campo:
-
-| Campo | Regex (teste, 60) | Nemotron grátis (teste, 60) | Regex (teste, 45) | Opus 5.5 (teste, 45) | Regex (dev, 40) | Opus 5.5 (dev, 40) | Nemotron grátis (dev, 40) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| tipo | 0,93 | 0,98 | 0,93 | 1,00 | 0,95 | 0,97 | 0,90 |
-| número do contrato | 0,78 | 0,84 | 0,77 | 0,94 | 0,80 | 0,89 | 0,82 |
-| processo | 0,82 | 0,82 | 0,80 | 0,90 | 0,73 | 0,84 | 0,80 |
-| nome da contratada | 0,80 | 0,94 | 0,76 | 0,99 | 0,74 | 0,91 | 0,89 |
-| CNPJ da contratada | 0,86 | 0,93 | 0,86 | 1,00 | 0,60 | 0,91 | 0,71 |
-| objeto | 0,95 | 0,97 | 0,93 | 0,98 | 0,89 | 0,99 | 0,99 |
-| valor | 0,91 | 0,96 | 0,88 | 0,96 | 0,83 | 0,93 | 0,95 |
-| data de assinatura | 0,70 | 0,23 | 0,70 | 0,97 | 0,66 | 0,96 | 0,23 |
-
-Os LLMs foram avaliados antes da anonimização dos dados pessoais. Refiz o regex depois: no teste nada mudou; no dev o tipo foi de 0,88 para 0,95 e o objeto de 0,91 para 0,89. O tipo subiu porque o regex tomava qualquer CPF no texto como sinal de contratação temporária.
-
-O Opus só processou 45 dos 60 trechos do teste, então a comparação com ele usa esses 45 nos dois lados. O CNPJ aparece em poucos trechos (5 no dev, 10 a 14 no teste), e o F1 dele varia muito com um acerto a mais ou a menos.
-
-| Extrator | Custo por documento | Latência p50 | Latência p95 |
-|---|---:|---:|---:|
-| Regex | zero | instantâneo | instantâneo |
-| Opus 5.5 | US$ 0,014 | 4,9 s | 14,9 s |
-| Nemotron grátis | zero | 2,2 s | 148 s |
-| Qwen2.5-1.5B + LoRA (T4) | zero | 18 s | 28 s |
+| Campo | Regex | Qwen2.5-1.5B | Qwen2.5-7B | de |
+|---|---:|---:|---:|---:|
+| tipo | 56 | 59 | 59 | 60 |
+| número do contrato | 42 | 53 | 55 | 57 |
+| processo | 42 | 53 | 53 | 55 |
+| nome da contratada | 45 | 53 | 57 | 57 |
+| CNPJ | 12 | 14 | 14 | 14 |
+| objeto | 55 | 56 | 57 | 58 |
+| valor | 52 | 56 | 55 | 56 |
+| data de assinatura | 33 | 48 | 50 | 52 |
+| **total** | **337** | **392** | **400** | **409** |
 
 ![F1 por campo: regex, Qwen sem ajuste e Qwen com QLoRA](docs/extratores_f1.png)
 
-O que os números dizem:
+Como cheguei ao 7B:
 
-- O Opus ganha do regex em todos os campos. A maior diferença é a data de assinatura (0,97 contra 0,70): o regex pega a primeira data que aparece, que muitas vezes é o início da vigência.
-- Os campos que decidem o casamento com o PNCP são o nome e o valor. No teste, o regex acerta 0,80 do nome e 0,91 do valor. É uma base razoável para a taxa, mas parte dos 31% pode vir de extração errada e não de contrato que falta no portal.
-- O Nemotron grátis acerta o valor e o objeto tão bem quanto o Opus e, no teste, passa o regex em nome (0,94 contra 0,80) e valor (0,96 contra 0,91), mas quase sempre erra a data (0,23 no dev e no teste). Ele lê a data certa e erra a conversão: "04/11/2025" vira "0404-11-20" e "24/06/2026" vira "2462-06-24". O esquema aceita qualquer data válida, então esse erro passa. Uma checagem de faixa de ano resolveria.
-- Um Qwen2.5-1.5B ajustado com QLoRA nos 289 trechos de treino, em 18 minutos numa T4 gratuita do Colab, passou o regex em todos os campos do teste: data 0,92, nome 0,93, valor 0,99 e CNPJ 1,00, sem nenhuma resposta fora do JSON. O mesmo Qwen sem ajuste ficou entre 0,03 e 0,12 em todos os campos, porque devolveu JSON fora do esquema em 58 dos 60 trechos ([`notebooks/previsoes_test.ipynb`](notebooks/previsoes_test.ipynb), que também confirmou o F1 do adaptador campo a campo). No dev ficou abaixo do Opus na data (0,88 contra 0,96) e no nome (0,86 contra 0,91), sem custo por documento, mas leva 18 s por trecho. O adaptador está em [juan1211/lacuna-extrator-qwen2.5-1.5b-lora](https://huggingface.co/juan1211/lacuna-extrator-qwen2.5-1.5b-lora) e o treino em [`notebooks/treino_qlora.ipynb`](notebooks/treino_qlora.ipynb).
-- Em Cordeiro, um extrato diz "R$ 660,00 (seiscentos e sessenta mil reais)". Os três extratores leram 660,00. O valor certo era o do extenso.
+- **Primeira rodada.** Um Qwen2.5-1.5B com QLoRA, treinado em 289 trechos numa T4 gratuita do Colab em 18 minutos, passou o regex em todos os campos. O mesmo modelo sem ajuste devolveu JSON fora do esquema em 58 dos 60 trechos.
+- **Segunda rodada.** Mais 149 trechos onde regex e Qwen discordavam, rascunhados pelo próprio Qwen e revisados à mão. São 438 trechos de treino no total.
+- **Modal.** O treino passou para uma H100 na Modal, com LoRA r32 em bf16, sem quantização ([`scripts/modal_treino.py`](scripts/modal_treino.py)). O 7B com 2 épocas ganhou 5 campos do 1,5B no dev e nenhum campo piorou, que era a regra para trocar de modelo.
+- **Dois problemas que o dev mostrou.** Três rótulos de treino marcavam termo de colaboração com OSC (Lei 13.019) como contrato, e o modelo errava 7 campos num trecho assim. Viraram `outro`, como diz o [guia de anotação](docs/guia_anotacao.md). E o limite de 512 tokens de saída cortava a resposta quando o objeto era longo; subiu para 1.024.
+- **Previsão em massa.** Os 3.877 extratos levaram 24 minutos numa H100, em lotes de 32, por cerca de US$ 2. Num piloto com os 64 trechos mais longos, as respostas em lote foram idênticas às geradas um por vez.
 
-**Precisão do casamento.** Dos 100 pares casados conferidos à mão em `data/gold/casamentos.csv`, 83 estão certos (precisão de 83%, IC 95% de 74% a 89%). Quando o Lacuna diz que achou o contrato no PNCP, acerta em cerca de 4 de cada 5 casos. Um par errado conta como casado, então a parcela real sem par pode ser maior que a medida. Fica ainda o erro do outro lado: extratos que deveriam casar e não casaram, que a precisão não mede.
+O adaptador está em [juan1211/lacuna-extrator-qwen2.5-7b-lora](https://huggingface.co/juan1211/lacuna-extrator-qwen2.5-7b-lora). A primeira versão, de 1,5B, continua em [juan1211/lacuna-extrator-qwen2.5-1.5b-lora](https://huggingface.co/juan1211/lacuna-extrator-qwen2.5-1.5b-lora), com o treino em [`notebooks/treino_qlora.ipynb`](notebooks/treino_qlora.ipynb).
 
-**Como o conjunto ouro foi rotulado.** Um LLM (Claude) escreveu um rascunho de cada trecho seguindo o [guia de anotação](docs/guia_anotacao.md), sem ver a saída dos extratores, e eu revisei cada um à mão contra o texto, decidindo os casos ambíguos. O rascunho vem da mesma família do Opus, o que pode favorecer o Opus na comparação; os números dele devem ser lidos com essa ressalva.
+Os 9 erros que sobram no teste são casos difíceis: texto embaralhado na conversão do PDF, contrato com dois locadores e prefixo no número do contrato. Em Cordeiro, um extrato diz "R$ 660,00 (seiscentos e sessenta mil reais)", e todos os extratores leram 660,00; o valor certo era o do extenso.
+
+**Como o conjunto ouro foi rotulado.** Um LLM (Claude) escreveu um rascunho de cada trecho seguindo o guia de anotação, sem ver a saída dos extratores, e eu revisei cada um à mão contra o texto, decidindo os casos ambíguos.
+
+**Leitura e taxa.** A taxa depende da extração:
+
+| Extração | Elegíveis | Com par | Sem par | Taxa (IC 95%) |
+|---|---:|---:|---:|---|
+| regex | 2.649 | 1.676 | 832 | 63,3% (61,4 a 65,1) |
+| Qwen2.5-1.5B | 2.536 | 1.747 | 693 | 68,9% (67,1 a 70,7) |
+| Qwen2.5-7B | 2.524 | 1.780 | 661 | 70,5% (68,7 a 72,3) |
+
+Com o regex, parte dos extratos ficava sem par por erro de leitura do nome ou do valor. A precisão do casamento com a leitura do 7B ainda precisa ser conferida à mão numa amostra de pares.
+
+### Comparação com LLMs de API
+
+Antes do ajuste fino, comparei o regex com o Claude Opus 5.5 e com um modelo gratuito do OpenRouter (Nemotron 3.5). F1 por campo no teste:
+
+| Campo | Regex (60) | Nemotron grátis (60) | Regex (45) | Opus 5.5 (45) |
+|---|---:|---:|---:|---:|
+| tipo | 0,93 | 0,98 | 0,93 | 1,00 |
+| número do contrato | 0,78 | 0,84 | 0,77 | 0,94 |
+| processo | 0,82 | 0,82 | 0,80 | 0,90 |
+| nome da contratada | 0,80 | 0,94 | 0,76 | 0,99 |
+| CNPJ da contratada | 0,86 | 0,93 | 0,86 | 1,00 |
+| objeto | 0,95 | 0,97 | 0,93 | 0,98 |
+| valor | 0,91 | 0,96 | 0,88 | 0,96 |
+| data de assinatura | 0,70 | 0,23 | 0,70 | 0,97 |
+
+O Opus só processou 45 dos 60 trechos do teste, então a comparação com ele usa esses 45 nos dois lados. O Nemotron lê a data certa e erra a conversão: "04/11/2025" vira "0404-11-20". O regex pega a primeira data do texto, que muitas vezes é o início da vigência.
+
+| Extrator | Custo por documento | Latência p50 |
+|---|---:|---:|
+| Regex | zero | instantâneo |
+| Opus 5.5 | US$ 0,014 | 4,9 s |
+| Nemotron grátis | zero | 2,2 s |
+| Qwen2.5-7B + LoRA, em lote na H100 | cerca de US$ 0,0005 | 0,38 s |
 
 Para reproduzir:
 
 ```bash
 dxp avaliar --extrator regex --split test
-dxp avaliar --extrator llm --split dev
-dxp llm-fila --extrator llm-gratis --split dev   # modelo gratuito, sem custo
-dxp avaliar --extrator llm-gratis --split dev
-dxp llm-fila --extrator llm-gratis --split test
-dxp avaliar --extrator llm-gratis --split test
-dxp precisao
-```
-
-## Qwen nos 3.877 extratos
-
-O Qwen ajustado leu todos os extratos em 55 minutos, em lote, numa sessão gratuita do Kaggle com duas T4 ([`notebooks/inferencia_qwen.ipynb`](notebooks/inferencia_qwen.ipynb)). Sete respostas vieram com JSON quebrado: valor no formato brasileiro (`820.068.00`), aspas dentro do nome, aspas curvas e barra solta. O leitor de JSON passou a consertar esses casos, e `dxp reler` refaz a leitura das respostas gravadas sem rodar o modelo de novo. Ficaram zero respostas inválidas.
-
-Olhando os erros do Qwen no conjunto ouro, o principal é o nome: o modelo reescreve em vez de copiar, às vezes puxando para o inglês ("TOURISM", "TECHNOLOGIA"). Daí saiu o extrator `qwen-verificado`, que confere a saída contra o próprio texto:
-
-- o nome é trocado pelo trecho mais parecido do texto (similaridade de pelo menos 0,85, juntando palavras quebradas por hífen no fim da linha);
-- valor e data só ficam se aparecem no texto; se não aparecem, entra o do regex quando ele aparece, e senão o campo fica vazio.
-
-No conjunto ouro, o F1 do nome subiu de 0,86 para 0,88 no dev e de 0,93 para 0,96 no teste, e nenhum outro campo mudou. A regra foi escolhida no dev e só depois medida no teste. Duas outras checagens, do processo e do número do contrato, pioraram ou não mudaram nada no dev e ficaram de fora. Nos 3.877 extratos, a verificação ancorou 211 nomes e tirou 16 datas e 15 valores que não estavam no texto.
-
-| Extração | Elegíveis | Casados | Sem par | Taxa de casamento (IC 95%) |
-|---|---|---|---|---|
-| regex | 2.649 | 1.676 | 832 | 63,3% (61,4 a 65,1) |
-| Qwen ajustado | 2.536 | 1.747 | 693 | 68,9% (67,1 a 70,7) |
-| Qwen verificado | 2.533 | 1.758 | 688 | 69,4% (67,6 a 71,2) |
-
-Com a leitura do Qwen, a parcela sem par cai de 31% para 27%. Esse número ainda não substitui o oficial: falta conferir à mão 100 pares casados com o Qwen (`data/gold/casamentos_qwen.csv`), como foi feito com o regex.
-
-Os trechos em que regex e Qwen discordam são os que mais ensinam ao modelo. `dxp fila-treino` sorteia 150 deles, fora do treino e do conjunto ouro, já com o rascunho do Qwen, para a segunda rodada de rótulos.
-
-```bash
-dxp reler                                      # relê as respostas gravadas do Qwen
-dxp avaliar --extrator qwen-verificado --split test
-dxp comparar                                   # regex, Qwen e Qwen verificado nos 3.877
-dxp fila-treino                                # data/treino/fila_rodada2.jsonl
+modal run scripts/modal_treino.py::main --smoke              # teste rápido do treino
+modal run --detach scripts/modal_treino.py::main --epocas 2 --final
+modal run --detach scripts/modal_treino.py::prever_atos      # os 3.877 extratos
+dxp conciliar --extrator qwen
 ```
 
 ## Limitações
 
-A taxa oficial usa a extração por regex. Pelo conjunto ouro, o regex erra cerca de um em cada cinco nomes, então parte dos 31% pode ser erro de extração.
+Só entram extratos com o cabeçalho padrão; Sumidouro, por exemplo, quase não o usa. A contratação temporária de pessoal (1.199 extratos, quase todos de Saquarema) fica fora, porque não vai para o PNCP.
 
-Só entram extratos com o cabeçalho padrão; Sumidouro, por exemplo, quase não o usa. A contratação temporária de pessoal (1.216 extratos, quase todos de Saquarema) fica fora, porque não vai para o PNCP.
+A precisão do casamento com o PNCP ainda não foi medida com a leitura do 7B. Um par errado conta como casado, então a parcela real sem par pode ser maior que a medida.
 
 ## Como rodar
 
@@ -196,7 +193,7 @@ dxp precisao                     # depois de preencher data/gold/casamentos.csv
 pytest
 ```
 
-São 497 testes, e nenhum acessa a internet: as APIs são simuladas com respostas gravadas. Um deles roda a CLI de ponta a ponta num diretório temporário, e três abrem os apps Streamlit sem navegador.
+São 502 testes, e nenhum acessa a internet: as APIs são simuladas com respostas gravadas. Um deles roda a CLI de ponta a ponta num diretório temporário, e três abrem os apps Streamlit sem navegador.
 
 ## Decisões
 
