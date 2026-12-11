@@ -72,7 +72,7 @@ def test_previsao_nula_vira_outro_e_conta_como_erro():
 
     usage = extractor.usage()
     assert (usage["chamadas"], usage["erros"], usage["custo_total_usd"]) == (2, 1, 0.0)
-    assert usage["modelo"].endswith("lacuna-extrator-qwen2.5-1.5b-lora")
+    assert usage["modelo"].endswith("lacuna-extrator-qwen2.5-7b-lora")
 
 
 def test_uso_sem_chamadas_e_vazio():

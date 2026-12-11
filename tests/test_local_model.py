@@ -74,7 +74,7 @@ def test_pede_ao_modelo_so_a_resposta_depois_do_prompt():
     assert messages == local_messages("EXTRATO")
     assert options["add_generation_prompt"] is True
     (call,) = model.generate_calls
-    assert (call["max_new_tokens"], call["do_sample"], call["pad_token_id"]) == (512, False, 7)
+    assert (call["max_new_tokens"], call["do_sample"], call["pad_token_id"]) == (1024, False, 7)
 
 
 def test_devolve_a_saida_bruta_e_o_tempo():
@@ -138,7 +138,7 @@ def test_lote_preenche_a_esquerda_e_devolve_uma_resposta_por_trecho():
     assert len(encoded["input_ids"]) == 2
     assert options["padding_side"] == "left"
     (call,) = model.generate_calls
-    assert (call["max_new_tokens"], call["do_sample"], call["pad_token_id"]) == (512, False, 7)
+    assert (call["max_new_tokens"], call["do_sample"], call["pad_token_id"]) == (1024, False, 7)
     assert tokenizer.decoded == [([[5, 6, 7], [13, 14, 15]], True)]
 
 

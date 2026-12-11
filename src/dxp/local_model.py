@@ -5,9 +5,9 @@ from dxp.llm import local_messages, parse_answer
 from dxp.schema import Ato
 from dxp.stats import latency_summary
 
-MAX_NEW_TOKENS = 512
-BASE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
-ADAPTER = "juan1211/lacuna-extrator-qwen2.5-1.5b-lora"
+MAX_NEW_TOKENS = 1024
+BASE_MODEL = "Qwen/Qwen2.5-7B-Instruct"
+ADAPTER = "juan1211/lacuna-extrator-qwen2.5-7b-lora"
 OUT_OF_MEMORY = "out of memory"
 
 
