@@ -6,7 +6,7 @@ Um em cada quatro extratos de contrato publicados nos diários oficiais de 13 mu
 
 O Lacuna lê os diários pelo [Querido Diário](https://queridodiario.ok.org.br/), separa os extratos de contrato, extrai empresa, CNPJ, valor e data com um Qwen2.5-7B ajustado, e procura cada extrato entre os contratos que as prefeituras registraram no [PNCP](https://pncp.gov.br/). Um extrato sem par é tratado como lacuna de dados: ele mostra que a informação não chegou ao portal federal e não diz nada sobre a legalidade do contrato.
 
-- [Ajuste fino](#ajuste-fino): o Qwen2.5-7B com LoRA acerta 400 de 409 campos no teste, contra 337 do regex. O treino leva menos de 7 minutos numa H100 da Modal.
+- [Ajuste fino](#ajuste-fino): o Qwen2.5-7B com LoRA acerta 400 de 409 campos no teste, contra 337 do regex e 397 do Claude Opus 5.5. O treino leva menos de 7 minutos numa H100 da Modal.
 - [Rodar o painel](#como-rodar): a taxa por município, com `streamlit run app/streamlit_app.py` e os dados já incluídos no repositório.
 - [Explorar os extratores](https://huggingface.co/spaces/juan1211/lacuna-extrator): os 60 trechos de teste, com o que o regex e o Qwen2.5-1.5B da primeira rodada leram em cada campo.
 
@@ -78,17 +78,17 @@ A máquina de desenvolvimento tem 4 GB de RAM. O Elasticsearch previsto no come�
 
 O conjunto ouro tem 100 trechos sorteados entre os municípios e revisados à mão: 40 no dev, usados para escolher o treino, e 60 no teste, medidos uma vez só no fim. Cada trecho tem 8 campos, e o teste soma 409 decisões de campo.
 
-| Campo | Regex | Qwen2.5-1.5B | Qwen2.5-7B | de |
-|---|---:|---:|---:|---:|
-| tipo | 56 | 59 | 59 | 60 |
-| número do contrato | 42 | 53 | 55 | 57 |
-| processo | 42 | 53 | 53 | 55 |
-| nome da contratada | 45 | 53 | 57 | 57 |
-| CNPJ | 12 | 14 | 14 | 14 |
-| objeto | 55 | 56 | 57 | 58 |
-| valor | 52 | 56 | 55 | 56 |
-| data de assinatura | 33 | 48 | 50 | 52 |
-| **total** | **337** | **392** | **400** | **409** |
+| Campo | Regex | Qwen2.5-1.5B | Qwen2.5-7B | Opus 5.5 | de |
+|---|---:|---:|---:|---:|---:|
+| tipo | 56 | 59 | 59 | 59 | 60 |
+| número do contrato | 42 | 53 | 55 | 52 | 57 |
+| processo | 42 | 53 | 53 | 51 | 55 |
+| nome da contratada | 45 | 53 | 57 | 57 | 57 |
+| CNPJ | 12 | 14 | 14 | 14 | 14 |
+| objeto | 55 | 56 | 57 | 58 | 58 |
+| valor | 52 | 56 | 55 | 54 | 56 |
+| data de assinatura | 33 | 48 | 50 | 52 | 52 |
+| **total** | **337** | **392** | **400** | **397** | **409** |
 
 ![F1 por campo: regex, Qwen sem ajuste e Qwen com QLoRA](docs/extratores_f1.png)
 
@@ -103,6 +103,10 @@ Como cheguei ao 7B:
 O adaptador está em [juan1211/lacuna-extrator-qwen2.5-7b-lora](https://huggingface.co/juan1211/lacuna-extrator-qwen2.5-7b-lora). A primeira versão, de 1,5B, continua em [juan1211/lacuna-extrator-qwen2.5-1.5b-lora](https://huggingface.co/juan1211/lacuna-extrator-qwen2.5-1.5b-lora), com o treino em [`notebooks/treino_qlora.ipynb`](notebooks/treino_qlora.ipynb).
 
 Os 9 erros que sobram no teste são casos difíceis: texto embaralhado na conversão do PDF, contrato com dois locadores e prefixo no número do contrato. Em Cordeiro, um extrato diz "R$ 660,00 (seiscentos e sessenta mil reais)", e todos os extratores leram 660,00; o valor certo era o do extenso.
+
+**O 7B contra um modelo de fronteira.** Depois do ajuste, medi o Claude Opus 5.5 nos mesmos 60 trechos, só com as regras do prompt de `llm.py` e sem ver o gabarito. Ele rodou numa sessão do Claude Code, não pela API, e as respostas estão em [`reports/opus55/atos.jsonl`](reports/opus55/atos.jsonl). O Opus acertou 397 campos e o 7B, 400. O F1 médio foi 0,966 contra 0,979, porque o Opus também preenche campos que o gabarito deixa vazios.
+
+O Opus acertou mais datas (52 contra 50) e objetos (58 contra 57). Ele perde nas convenções do gabarito, que o 7B aprendeu no treino, mesmo com o rascunho do gabarito tendo sido escrito por um Claude. O gabarito tira o "CTO" do número ("073/2026") e mantém o "SEI" no processo ("SEI 018046/2026"); o Opus fez o contrário nos dois casos. Num termo aditivo, ele marcou `outro` corretamente, mas preencheu os campos, que o gabarito deixa vazios. Com 60 trechos, uma diferença de 3 campos não diz qual modelo é melhor. O que ela mostra é que um 7B ajustado em 438 exemplos chega ao nível de um modelo de fronteira nessa tarefa, por uma fração do custo.
 
 **Como o conjunto ouro foi rotulado.** Um LLM (Claude) escreveu um rascunho de cada trecho seguindo o guia de anotação, sem ver a saída dos extratores, e eu revisei cada um à mão contra o texto, decidindo os casos ambíguos.
 
